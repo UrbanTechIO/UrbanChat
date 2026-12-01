@@ -355,6 +355,11 @@ fun MessagesView(
                             selectedCount = selectedMessages.size,
                             onCloseClick = { MessageSelection.clear() },
                             onDeleteClick = { showDeleteSelected = true },
+                            onShareClick = {
+                                val ordered = selectedMessages.values.sortedBy { it.sentTimeMillis }
+                                stickerController?.extras?.shareToApps(ordered.map { it.content })
+                                MessageSelection.clear()
+                            },
                             onForwardClick = {
                                 val ordered = selectedMessages.values.sortedBy { it.sentTimeMillis }
                                 val first = ordered.firstOrNull()

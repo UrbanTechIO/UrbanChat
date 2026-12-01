@@ -154,6 +154,7 @@ class DefaultMediaPlayer(
                 player.prepare()
             }
         }
+        player.setUseMediaOutput(proximityAudioRouter.hasExternalOutput())
         player.play()
     }
 

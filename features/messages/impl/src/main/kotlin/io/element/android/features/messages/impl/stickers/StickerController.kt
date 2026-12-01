@@ -8,14 +8,18 @@
 package io.element.android.features.messages.impl.stickers
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.widget.Toast
 import android.net.Uri
+import android.os.Build
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -25,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -49,13 +54,8 @@ class StickerController(
     /** Online sticker packs added by link; their stickers are public images referenced by their mxc address. */
     val packStore = StickerPackStore(context)
 
-    // Sends outlive the tray: the tray closes as soon as a sticker is tapped, and the upload goes on in the background.
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _sending = MutableStateFlow(0)
-
-    /** How many stickers are being uploaded and sent right now. */
-    val sending: StateFlow<Int> = _sending
-    private val _failures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** How many stickers are being uploaded and sent right now, in any chat. */
+    val sending: StateFlow<Int> = sendingCount
 
     /** Emits once for each sticker that could not be sent. */
     val failures: SharedFlow<Unit> = _failures
@@ -113,13 +113,40 @@ class StickerController(
     }
 
     /** Sends [file] without waiting for it: see [sending] and [failures]. */
-    fun sendInBackground(file: File) {
-        _sending.update { it + 1 }
+    fun sendInBackground(file: File) = inBackground { target -> send(file, target) }
+
+    /** Like [sendInBackground], for a sticker of an online pack. */
+    fun sendPackInBackground(sticker: PackSticker) = inBackground { target -> sendPackSticker(sticker, target) }
+
+    /**
+     * Runs [block] apart from this chat screen: with its own handle on the room (the screen's one is closed when you leave it),
+     * a service that keeps the app running, and a few attempts so a weak connection does not lose the sticker.
+     */
+    private fun inBackground(block: suspend (JoinedRoom) -> Result<Unit>) {
+        sendingCount.update { it + 1 }
+        StickerSendService.start(context)
+        val roomId = room.roomId
         scope.launch {
+            var ownRoom: JoinedRoom? = null
             try {
-                send(file).onFailure { _failures.tryEmit(Unit) }
+                ownRoom = client.getJoinedRoom(roomId)
+                val target = ownRoom ?: room
+                var sent = false
+                for (pause in RETRY_PAUSES_MILLIS) {
+                    delay(pause)
+                    sent = block(target).isSuccess
+                    if (sent) break
+                }
+                if (!sent) {
+                    if (_failures.subscriptionCount.value > 0) {
+                        _failures.tryEmit(Unit)
+                    } else {
+                        withContext(Dispatchers.Main) { Toast.makeText(context, "Could not send the sticker", Toast.LENGTH_LONG).show() }
+                    }
+                }
             } finally {
-                _sending.update { it - 1 }
+                ownRoom?.destroy()
+                sendingCount.update { it - 1 }
             }
         }
     }
@@ -136,15 +163,15 @@ class StickerController(
         uploads.edit().putString(uploadKey(file, encrypted), upload.toString()).apply()
     }
 
-    suspend fun send(file: File): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun send(file: File, target: JoinedRoom = room): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val mimeType = when (file.extension.lowercase()) {
+            val originalType = when (file.extension.lowercase()) {
                 "png" -> "image/png"
                 "gif" -> "image/gif"
                 "webp" -> "image/webp"
                 else -> "image/jpeg"
             }
-            val bytes = file.readBytes()
+            val (bytes, mimeType) = shrink(file.readBytes(), originalType)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             val info = JSONObject()
@@ -156,7 +183,7 @@ class StickerController(
             val content = JSONObject()
                 .put("body", "Sticker")
                 .put("info", info)
-            val encrypted = room.roomInfoFlow.value.isEncrypted == true
+            val encrypted = target.roomInfoFlow.value.isEncrypted == true
             val earlier = cachedUpload(file, encrypted)
             if (earlier != null) {
                 // Sent before: point the new event at the copy that is already on the server.
@@ -198,21 +225,58 @@ class StickerController(
                 content.put("url", mxcUrl)
                 rememberUpload(file, encrypted = false, JSONObject().put("url", mxcUrl))
             }
-            room.sendRaw("m.sticker", content.toString()).getOrThrow()
+            target.sendRaw("m.sticker", content.toString()).getOrThrow()
         }
+    }
+
+    /** A large still picture is scaled down to sticker size before the upload, which makes sending much faster. */
+    private fun shrink(bytes: ByteArray, mimeType: String): Pair<ByteArray, String> {
+        val animatedWebp = mimeType == "image/webp" && String(bytes, 0, minOf(bytes.size, 64), Charsets.ISO_8859_1).contains("ANIM")
+        if (mimeType == "image/gif" || animatedWebp) return bytes to mimeType
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val side = maxOf(bounds.outWidth, bounds.outHeight)
+        if (side <= 0 || (side <= MAX_STICKER_SIDE && bytes.size <= SMALL_ENOUGH_BYTES)) return bytes to mimeType
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = 1
+            while (side / (inSampleSize * 2) >= MAX_STICKER_SIDE) inSampleSize *= 2
+        }
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return bytes to mimeType
+        val scale = minOf(1f, MAX_STICKER_SIDE / maxOf(decoded.width, decoded.height).toFloat())
+        val scaled = Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true)
+        val output = ByteArrayOutputStream()
+        val newType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, output)
+            "image/webp"
+        } else {
+            scaled.compress(Bitmap.CompressFormat.PNG, 100, output)
+            "image/png"
+        }
+        val result = output.toByteArray()
+        return if (result.size < bytes.size) result to newType else bytes to mimeType
     }
 
     /**
      * Sends a sticker from an online pack. Pack stickers are public images, so the event just points at their mxc
      * address (as Matrix sticker pickers do); the event itself is still end-to-end encrypted in encrypted rooms.
      */
-    suspend fun sendPackSticker(sticker: PackSticker): Result<Unit> = withContext(Dispatchers.IO) {
+    private suspend fun sendPackSticker(sticker: PackSticker, target: JoinedRoom): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val content = JSONObject()
                 .put("body", sticker.body)
                 .put("url", sticker.url)
             sticker.info?.let { content.put("info", JSONObject(it)) }
-            room.sendRaw("m.sticker", content.toString()).getOrThrow()
+            target.sendRaw("m.sticker", content.toString()).getOrThrow()
         }
+    }
+
+    companion object {
+        // Shared by every chat and alive as long as the app: leaving a chat does not stop its sends.
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        internal val sendingCount = MutableStateFlow(0)
+        private val _failures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        private val RETRY_PAUSES_MILLIS = listOf(0L, 3_000L, 10_000L)
+        private const val MAX_STICKER_SIDE = 512
+        private const val SMALL_ENOUGH_BYTES = 200 * 1024
     }
 }

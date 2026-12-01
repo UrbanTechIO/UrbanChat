@@ -28,6 +28,7 @@ fun SelectionTopBar(
     onDeleteClick: () -> Unit,
     onForwardClick: () -> Unit,
     onCopyClick: () -> Unit,
+    onShareClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     TopAppBar(
@@ -52,6 +53,12 @@ fun SelectionTopBar(
                 Icon(
                     imageVector = CompoundIcons.Copy(),
                     contentDescription = stringResource(CommonStrings.action_copy),
+                )
+            }
+            IconButton(onClick = onShareClick) {
+                Icon(
+                    imageVector = CompoundIcons.ShareAndroid(),
+                    contentDescription = stringResource(CommonStrings.action_share),
                 )
             }
             IconButton(onClick = onForwardClick) {

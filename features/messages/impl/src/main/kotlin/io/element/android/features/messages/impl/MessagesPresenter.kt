@@ -97,6 +97,7 @@ import io.element.android.libraries.matrix.ui.model.getAvatarData
 import io.element.android.libraries.matrix.ui.room.getDirectRoomMember
 import io.element.android.libraries.textcomposer.model.MessageComposerMode
 import io.element.android.libraries.urbanextras.UrbanExtras
+import io.element.android.libraries.urbanextras.look.EmojiUsage
 import io.element.android.libraries.urbanextras.reminder.Reminders
 import io.element.android.libraries.urbanextras.transcribe.Transcriber
 import io.element.android.libraries.urbanextras.ui.UrbanRequest
@@ -579,7 +580,14 @@ class MessagesPresenter(
     ) = launch(dispatchers.io) {
         timelineController.invokeOnCurrentTimeline {
             toggleReaction(emoji, eventOrTransactionId)
-                .flatMap { added -> if (added) addRecentEmoji(emoji) else Result.success(Unit) }
+                .flatMap { added ->
+                    if (added) {
+                        EmojiUsage.record(UrbanExtras.context, emoji)
+                        addRecentEmoji(emoji)
+                    } else {
+                        Result.success(Unit)
+                    }
+                }
                 .onFailure { Timber.e(it) }
         }
     }

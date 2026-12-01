@@ -7,4 +7,12 @@
   -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+    <application>
+        <service
+            android:name=".stickers.StickerSendService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+    </application>
 </manifest>

@@ -328,11 +328,8 @@ fun StickerTray(
                                 .clip(RoundedCornerShape(12.dp))
                                 .combinedClickable(
                                     onClick = {
-                                        coroutineScope.launch {
-                                            controller.sendPackSticker(sticker)
-                                                .onSuccess { onDismiss() }
-                                                .onFailure { message = "Could not send the sticker" }
-                                        }
+                                        controller.sendPackInBackground(sticker)
+                                        onDismiss()
                                     },
                                 ),
                             contentAlignment = Alignment.Center,

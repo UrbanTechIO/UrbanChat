@@ -24,4 +24,7 @@ interface ProximityAudioRouter {
 
     /** Stops listening and reverts any routing/screen change back to how it was before [start]. */
     fun stop()
+
+    /** True while headphones (Bluetooth, wired or USB) are connected: voice messages then play through them. */
+    fun hasExternalOutput(): Boolean = false
 }

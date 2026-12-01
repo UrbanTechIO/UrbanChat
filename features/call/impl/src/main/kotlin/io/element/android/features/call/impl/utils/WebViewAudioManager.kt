@@ -113,8 +113,38 @@ class WebViewAudioManager(
     @Volatile
     private var speakerPickedByUser = false
 
+    /** True from the start of a call until someone else is in it: that is when the ringing tone plays. */
+    @Volatile
+    private var isRinging = true
+
+    /** True once the person has picked any output themselves; the automatic ringing/answered routing then leaves it alone. */
+    @Volatile
+    private var hasUserPick = false
+
+    /**
+     * A voice call rings on the loudspeaker (unless a headset is connected or the phone is at the ear) and moves to the earpiece
+     * once it is answered.
+     */
+    fun setAnswered() {
+        coroutineScope.launch(Dispatchers.Main) {
+            if (!isRinging) return@launch
+            isRinging = false
+            if (hasUserPick || preferLoudspeaker) return@launch
+            val devices = listAudioDevices()
+            val currentType = devices.find { it.id.toString() == ecRequestedDeviceId }?.type
+            if (currentType != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) return@launch
+            val earpiece = devices.find { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE } ?: return@launch
+            val id = earpiece.id.toString()
+            userChosenDeviceId = id
+            ecRequestedDeviceId = id
+            audioManager.selectAudioDevice(earpiece)
+            syncSelectionToWebUi(id)
+        }
+    }
+
     private fun noteUserPick(deviceId: String) {
         val type = listAudioDevices().find { it.id.toString() == deviceId }?.type ?: return
+        hasUserPick = true
         speakerPickedByUser = type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
     }
 
@@ -348,7 +378,9 @@ class WebViewAudioManager(
 
     private fun applyProximityRouting(near: Boolean) {
         // The earpiece (default), a headset or any other choice stays put: only an explicit loudspeaker choice follows the ear.
-        if (!speakerPickedByUser) return
+        // While ringing on the loudspeaker the sound follows the ear too, so the tone is never loud against the ear.
+        val followsEarWhileRinging = isRinging && !hasUserPick && !preferLoudspeaker
+        if (!speakerPickedByUser && !followsEarWhileRinging) return
         val currentType = listAudioDevices().find { it.id.toString() == ecRequestedDeviceId }?.type
         if (currentType != null && currentType != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE && currentType != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
             // Currently on Bluetooth/wired/USB: proximity never overrides that.
@@ -611,7 +643,8 @@ class WebViewAudioManager(
     private fun defaultDevice(): AudioDeviceInfo? {
         val devices = listAudioDevices()
         devices.firstOrNull { !isBuiltIn(it.type) }?.let { return it }
-        val wanted = if (preferLoudspeaker) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+        val loud = preferLoudspeaker || (isRinging && !isNearEar)
+        val wanted = if (loud) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
         return devices.firstOrNull { it.type == wanted } ?: devices.firstOrNull()
     }
 

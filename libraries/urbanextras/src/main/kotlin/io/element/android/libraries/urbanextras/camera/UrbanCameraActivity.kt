@@ -19,6 +19,7 @@ import android.graphics.Paint
 import android.media.ExifInterface
 import android.os.Bundle
 import android.util.Rational
+import android.view.OrientationEventListener
 import android.view.Surface
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -45,6 +46,7 @@ import androidx.camera.video.Recording
 import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.ui.geometry.Offset
@@ -73,6 +75,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
@@ -85,6 +89,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -194,6 +199,38 @@ private fun CameraScreen(onClose: () -> Unit, onResult: (File, Boolean) -> Unit)
     var showLooks by remember { mutableStateOf(false) }
     var lookIndex by remember { mutableIntStateOf(0) }
     var focusTap by remember { mutableStateOf<Pair<Offset, Long>?>(null) }
+
+    // The screen stays in portrait; the way the phone is held turns the buttons and is written into the photo or video.
+    var deviceRotation by remember { mutableIntStateOf(Surface.ROTATION_0) }
+    DisposableEffect(Unit) {
+        val orientationListener = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                // Only change near the middle of each quarter turn, so holding the phone diagonally does not flicker.
+                deviceRotation = when (orientation) {
+                    in 0..30, in 330..359 -> Surface.ROTATION_0
+                    in 60..120 -> Surface.ROTATION_270
+                    in 150..210 -> Surface.ROTATION_180
+                    in 240..300 -> Surface.ROTATION_90
+                    else -> return
+                }
+            }
+        }
+        orientationListener.enable()
+        onDispose { orientationListener.disable() }
+    }
+    // The angle the icons are turned by, always taking the short way round.
+    var iconTarget by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(deviceRotation) {
+        val wanted = when (deviceRotation) {
+            Surface.ROTATION_90 -> 90f
+            Surface.ROTATION_180 -> 180f
+            Surface.ROTATION_270 -> -90f
+            else -> 0f
+        }
+        val difference = ((wanted - iconTarget) % 360f + 540f) % 360f - 180f
+        iconTarget += difference
+    }
+    val iconRotation by animateFloatAsState(iconTarget, label = "cameraIconRotation")
     LaunchedEffect(focusTap) {
         if (focusTap != null) {
             delay(1200)
@@ -271,6 +308,12 @@ private fun CameraScreen(onClose: () -> Unit, onResult: (File, Boolean) -> Unit)
         }
     }
 
+    LaunchedEffect(deviceRotation, imageCapture, videoCapture, recording) {
+        imageCapture?.targetRotation = deviceRotation
+        // A running recording keeps the direction it started with.
+        if (recording == null) videoCapture?.targetRotation = deviceRotation
+    }
+
     LaunchedEffect(flashOn, camera, videoMode) {
         val current = camera ?: return@LaunchedEffect
         if (videoMode) {
@@ -344,6 +387,7 @@ private fun CameraScreen(onClose: () -> Unit, onResult: (File, Boolean) -> Unit)
             }
     }
 
+    CompositionLocalProvider(LocalIconRotation provides iconRotation) {
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 
@@ -396,7 +440,11 @@ private fun CameraScreen(onClose: () -> Unit, onResult: (File, Boolean) -> Unit)
             if (recording != null) {
                 val seconds = (elapsedMs / 1000).toInt()
                 Row(
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .rotate(iconRotation)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -470,6 +518,7 @@ private fun CameraScreen(onClose: () -> Unit, onResult: (File, Boolean) -> Unit)
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
+                                modifier = Modifier.rotate(iconRotation),
                                 text = if (active) "$number×" else number,
                                 color = Color.White,
                                 fontSize = 15.sp,
@@ -507,7 +556,10 @@ private fun CameraScreen(onClose: () -> Unit, onResult: (File, Boolean) -> Unit)
             }
         }
     }
+    }
 }
+
+private val LocalIconRotation = compositionLocalOf { 0f }
 
 /** Two overlapping circles, like the phone camera's filter icon: yellow while a look is in use. */
 @Composable
@@ -551,7 +603,7 @@ private fun RoundButton(onClick: () -> Unit, size: androidx.compose.ui.unit.Dp =
             .background(Color.Black.copy(alpha = 0.4f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { content() }
+    ) { Box(Modifier.rotate(LocalIconRotation.current)) { content() } }
 }
 
 @Composable

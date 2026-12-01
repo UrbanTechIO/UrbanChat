@@ -7,9 +7,15 @@
 
 package io.element.android.features.messages.impl.extras
 
+import android.content.ClipData
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.core.content.FileProvider
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContentWithAttachment
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextBasedContent
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.user.MatrixUser
@@ -25,6 +31,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+private const val SEPARATOR = "\n\n"
+
 /** A GIF from the search: a small still for the grid and the address of the animated file to send. */
 data class GifItem(val id: String, val previewUrl: String, val sendUrl: String)
 
@@ -36,6 +44,77 @@ class ExtrasController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = context.getSharedPreferences("urban_extras", Context.MODE_PRIVATE)
+
+    /**
+     * Hands the texts and files of [contents] to the phone's share sheet, in the order given. Files are downloaded first.
+     */
+    fun shareToApps(contents: List<TimelineItemEventContent>) {
+        scope.launch {
+            toast("Preparing to share…")
+            val folder = File(context.cacheDir, "urban-share").apply {
+                deleteRecursively()
+                mkdirs()
+            }
+            val texts = mutableListOf<String>()
+            val files = ArrayList<Uri>()
+            val types = mutableSetOf<String>()
+            var failed = 0
+            contents.forEachIndexed { index, content ->
+                when (content) {
+                    is TimelineItemTextBasedContent -> texts.add(content.body)
+                    is TimelineItemEventContentWithAttachment -> {
+                        val copy = runCatching {
+                            client.matrixMediaLoader.downloadMediaFile(content.mediaSource, content.mimeType, content.filename)
+                                .getOrThrow()
+                                .use { media ->
+                                    // A folder each, so two files with the same name do not overwrite one another.
+                                    val target = File(File(folder, index.toString()).apply { mkdirs() }, content.filename.replace('/', '_'))
+                                    File(media.path()).copyTo(target, overwrite = true)
+                                }
+                        }.onFailure { Timber.e(it, "Could not prepare a file to share") }.getOrNull()
+                        if (copy == null) {
+                            failed++
+                        } else {
+                            files.add(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy))
+                            types.add(content.mimeType)
+                            content.caption?.takeIf { it.isNotBlank() }?.let(texts::add)
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            if (failed > 0) toast("Some files could not be shared")
+            if (files.isEmpty() && texts.isEmpty()) return@launch
+            val send = Intent(if (files.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND)
+            send.type = when {
+                files.isEmpty() -> "text/plain"
+                types.size == 1 -> types.first()
+                types.map { it.substringBefore('/') }.toSet().size == 1 -> "${types.first().substringBefore('/')}/*"
+                else -> "*/*"
+            }
+            if (texts.isNotEmpty()) send.putExtra(Intent.EXTRA_TEXT, texts.joinToString(SEPARATOR))
+            if (files.size == 1) {
+                send.putExtra(Intent.EXTRA_STREAM, files.first())
+            } else if (files.size > 1) {
+                send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, files)
+            }
+            if (files.isNotEmpty()) {
+                // The grant has to travel with the share sheet to whichever app is picked.
+                val clip = ClipData.newRawUri(null, files.first())
+                files.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+                send.clipData = clip
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            withContext(Dispatchers.Main) {
+                runCatching { context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { Timber.e(it, "Could not open the share sheet") }
+            }
+        }
+    }
+
+    private suspend fun toast(text: String) = withContext(Dispatchers.Main) {
+        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    }
 
     /** People matching [term] on the user directory. */
     suspend fun searchUsers(term: String): List<MatrixUser> = withContext(Dispatchers.IO) {

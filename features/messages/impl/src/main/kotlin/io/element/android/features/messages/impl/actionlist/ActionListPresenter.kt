@@ -46,6 +46,8 @@ import io.element.android.libraries.dateformatter.api.DateFormatter
 import io.element.android.libraries.dateformatter.api.DateFormatterMode
 import io.element.android.libraries.di.RoomScope
 import io.element.android.libraries.emoji.api.recentemojis.GetRecentEmojis
+import io.element.android.libraries.urbanextras.UrbanExtras
+import io.element.android.libraries.urbanextras.look.EmojiUsage
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.core.EventId
@@ -164,9 +166,10 @@ class DefaultActionListPresenter(
                 displayEmojiReactions = displayEmojiReactions,
                 verifiedUserSendFailure = verifiedUserSendFailure,
                 actions = actions.toImmutableList(),
-                // Merge suggested and recent emojis, removing duplicates and returning at most 100
-                recentEmojis = (suggestedEmojis + recentEmojis).distinct()
-                    .take(100)
+                // The ten most used reactions, topped up with the defaults and then the recent ones while there are fewer than ten.
+                // The full list is behind the button next to them.
+                recentEmojis = (EmojiUsage.mostUsed(UrbanExtras.context) + suggestedEmojis + recentEmojis).distinct()
+                    .take(10)
                     .toImmutableList()
             )
         } else {

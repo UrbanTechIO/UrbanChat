@@ -116,6 +116,10 @@ internal fun CallScreenView(
             }
         }
 
+        LaunchedEffect(webViewAudioManager, state.answeredAtMillis) {
+            if (state.answeredAtMillis != null) webViewAudioManager?.setAnswered()
+        }
+
         Box(modifier = modifier.fillMaxSize()) {
         CallWebView(
             modifier = Modifier.consumeWindowInsets(WindowInsets.systemBars).fillMaxSize(),

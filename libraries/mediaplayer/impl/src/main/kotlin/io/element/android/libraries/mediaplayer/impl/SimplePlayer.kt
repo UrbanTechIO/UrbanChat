@@ -39,6 +39,10 @@ interface SimplePlayer {
     fun seekTo(positionMs: Long)
     fun setPlaybackSpeed(speed: Float)
     fun release()
+
+    /** True plays as ordinary media (which goes to connected headphones), false as voice (earpiece or speaker). */
+    fun setUseMediaOutput(useMedia: Boolean) = Unit
+
     interface Listener {
         fun onIsPlayingChanged(isPlaying: Boolean)
         fun onMediaItemTransition(mediaItem: MediaItem?)
@@ -113,4 +117,14 @@ class DefaultSimplePlayer(
     }
 
     override fun release() = p.release()
+
+    override fun setUseMediaOutput(useMedia: Boolean) {
+        val usage = if (useMedia) C.USAGE_MEDIA else C.USAGE_VOICE_COMMUNICATION
+        if (p.audioAttributes.usage == usage) return
+        val attributes = AudioAttributes.Builder()
+            .setUsage(usage)
+            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+            .build()
+        p.setAudioAttributes(attributes, /* handleAudioFocus = */ false)
+    }
 }

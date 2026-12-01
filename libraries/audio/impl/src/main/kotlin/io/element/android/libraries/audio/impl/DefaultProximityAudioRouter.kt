@@ -7,11 +7,13 @@
 
 package io.element.android.libraries.audio.impl
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -35,6 +37,16 @@ private const val POST_SWITCH_LOCKOUT_MS = 500L
 
 // How long the router stays set up after playback stops, so a following voice message keeps the earpiece and the dark screen.
 private const val STOP_GRACE_MS = 3_000L
+
+@SuppressLint("InlinedApi")
+private val HEADPHONE_TYPES = setOf(
+    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+    AudioDeviceInfo.TYPE_BLE_HEADSET,
+    AudioDeviceInfo.TYPE_HEARING_AID,
+    AudioDeviceInfo.TYPE_WIRED_HEADSET,
+    AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+    AudioDeviceInfo.TYPE_USB_HEADSET,
+)
 
 @ContributesBinding(AppScope::class)
 @SingleIn(AppScope::class)
@@ -98,11 +110,20 @@ class DefaultProximityAudioRouter(
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
 
+    override fun hasExternalOutput(): Boolean = runCatchingExceptions {
+        audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty().any { it.type in HEADPHONE_TYPES }
+    }.getOrNull() ?: false
+
     @Suppress("DEPRECATION")
     override fun start() {
         // The next voice message starts right after the previous one stopped: keep the route (and the dark screen) as it was.
         pendingStop?.let { debounceHandler.removeCallbacks(it) }
         pendingStop = null
+        // With headphones connected the sound stays on them: no earpiece, no speaker, no dark screen.
+        if (hasExternalOutput()) {
+            stopNow()
+            return
+        }
         if (isListening) return
         val sensor = proximitySensor ?: return
         isListening = true

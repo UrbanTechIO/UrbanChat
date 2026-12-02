@@ -252,6 +252,20 @@ private fun RowScope.RoomListMenuItems(
                     }
                 )
             }
+            DropdownMenuItem(
+                onClick = {
+                    showMenu = false
+                    onMenuActionClick(RoomListMenuAction.ArchivedChats)
+                },
+                text = { Text(stringResource(id = R.string.screen_roomlist_archived_chats)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = CompoundIcons.ExportArchive(),
+                        tint = ElementTheme.colors.iconSecondary,
+                        contentDescription = null,
+                    )
+                }
+            )
             if (RoomListConfig.SHOW_LOCKED_CHATS_MENU_ITEM) {
                 DropdownMenuItem(
                     onClick = {

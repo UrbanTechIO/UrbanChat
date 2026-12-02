@@ -20,6 +20,7 @@ import dev.zacsweers.metro.SingleIn
 import io.element.android.libraries.core.extensions.flatMap
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.core.log.logger.LoggerTag
+import io.element.android.libraries.core.silent.SilentMessageMarker
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
@@ -187,7 +188,7 @@ class DefaultNotifiableEventResolver(
                     roomId = roomId,
                     eventId = eventId,
                     threadId = threadId.takeIf { featureFlagService.isFeatureEnabled(FeatureFlags.Threads) },
-                    noisy = isNoisy,
+                    noisy = isNoisy && !SilentMessageMarker.isSilent(messageBody),
                     timestamp = this.timestamp,
                     senderDisambiguatedDisplayName = senderDisambiguatedDisplayName,
                     body = messageBody,

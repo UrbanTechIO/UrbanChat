@@ -17,6 +17,9 @@ sealed interface MessageComposerEvent {
     data object ToggleFullScreenState : MessageComposerEvent
     data object SendMessage : MessageComposerEvent
 
+    /** Send the text in the composer without sound or vibration on the other side (see SilentMessageMarker). */
+    data object SendMessageSilently : MessageComposerEvent
+
     /** Send the text that is in the composer later, at [atMillis] (epoch milliseconds), even if the app is closed by then. */
     data class ScheduleMessage(val atMillis: Long) : MessageComposerEvent
     data class SendUri(val uri: Uri) : MessageComposerEvent

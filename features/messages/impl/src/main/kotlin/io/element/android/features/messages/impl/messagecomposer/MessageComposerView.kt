@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import io.element.android.libraries.urbanextras.ui.DateTimePickerSheet
+import io.element.android.libraries.urbanextras.ui.SendOptionsSheet
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.tooling.preview.PreviewParameter
@@ -52,6 +53,7 @@ internal fun MessageComposerView(
 ) {
     val view = LocalView.current
     var showSendLater by remember { mutableStateOf(false) }
+    var showSendOptions by remember { mutableStateOf(false) }
     val context = LocalContext.current
     fun sendMessage() {
         state.eventSink(MessageComposerEvent.SendMessage)
@@ -110,6 +112,20 @@ internal fun MessageComposerView(
         voiceMessageState.eventSink(VoiceMessageComposerEvent.PlayerEvent(event))
     }
 
+    if (showSendOptions) {
+        SendOptionsSheet(
+            onSendSilently = {
+                showSendOptions = false
+                state.eventSink(MessageComposerEvent.SendMessageSilently)
+            },
+            onSendLater = {
+                showSendOptions = false
+                showSendLater = true
+            },
+            onDismiss = { showSendOptions = false },
+        )
+    }
+
     if (showSendLater) {
         DateTimePickerSheet(
             title = "Send later",
@@ -161,7 +177,7 @@ internal fun MessageComposerView(
         onError = ::onError,
         onTyping = ::onTyping,
         onSelectRichContent = ::sendUri,
-        onSendLongClick = { showSendLater = true },
+        onSendLongClick = { showSendOptions = true },
         cameraButton = cameraButton,
     )
     }

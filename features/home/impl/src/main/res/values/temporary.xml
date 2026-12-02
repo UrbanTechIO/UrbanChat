@@ -9,6 +9,12 @@
     <string name="screen_roomlist_lock_chat">"Lock chat"</string>
     <string name="screen_roomlist_unlock_chat">"Unlock chat"</string>
     <string name="screen_roomlist_locked_chats">"Locked chats"</string>
+    <string name="screen_roomlist_archive_chat">"Archive chat"</string>
+    <string name="screen_roomlist_archived_chats">"Archived chats"</string>
+    <string name="screen_archived_chats_title">"Archived chats"</string>
+    <string name="screen_archived_chats_empty_title">"No archived chats"</string>
+    <string name="screen_archived_chats_empty_subtitle">"Press and hold a chat and choose \"Archive chat\" to put it away here. It comes back to the list when something new arrives."</string>
+    <string name="screen_archived_chats_hint">"Press and hold a chat to bring it back to the list"</string>
     <string name="screen_locked_chats_title">"Locked chats"</string>
     <string name="screen_locked_chats_auth_failed_title">"Authentication failed"</string>
     <string name="screen_locked_chats_no_device_security_title">"Set up a screen lock"</string>

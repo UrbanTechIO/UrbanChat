@@ -13,6 +13,8 @@ import io.element.android.libraries.matrix.api.media.MediaFile
 import io.element.android.libraries.matrix.api.media.MediaSource
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import org.matrix.rustcomponents.sdk.Client
 import timber.log.Timber
@@ -23,6 +25,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -30,6 +33,15 @@ import javax.crypto.spec.SecretKeySpec
 private const val BUFFER_SIZE = 64 * 1024
 private const val MAX_CACHE_BYTES = 600L * 1024 * 1024
 private const val PROGRESS_INTERVAL_MS = 100L
+
+// Shared by every downloader and every screen: the same media is only ever downloaded once at a time. A second request for it
+// (a tap on a photo that is still downloading, another chat screen) waits for the first one and then uses the finished file.
+private val downloadLocks = ConcurrentHashMap<String, Mutex>()
+
+// How many callers are using each downloaded file right now, and whether any of them wants to keep it. A file nobody keeps is
+// deleted when its last user closes it, never earlier, so one caller cannot delete the file another is still reading.
+private val fileUsers = HashMap<String, Int>()
+private val keptFiles = HashSet<String>()
 
 /**
  * Downloads a media file over the authenticated media endpoint while reporting the real number of bytes received,
@@ -44,13 +56,32 @@ internal class StreamingMediaDownloader(
         get() = File(cacheRoot, "stream-cache-v2").apply { if (!exists()) mkdirs() }
 
     /** A downloaded file. When [keepCached] it stays in the app cache (and is pruned later), otherwise it is deleted on close. */
-    private class StreamedMediaFile(private val file: File, private val keepCached: Boolean) : MediaFile {
+    private class StreamedMediaFile(private val file: File, keepCached: Boolean) : MediaFile {
+        private var closed = false
+
+        init {
+            synchronized(fileUsers) {
+                fileUsers[file.name] = (fileUsers[file.name] ?: 0) + 1
+                if (keepCached) keptFiles.add(file.name)
+            }
+        }
+
         override fun path(): String = file.path
 
         override fun persist(path: String): Boolean = runCatching { file.copyTo(File(path), overwrite = true) }.isSuccess
 
         override fun close() {
-            if (!keepCached) file.delete()
+            synchronized(fileUsers) {
+                if (closed) return
+                closed = true
+                val left = (fileUsers[file.name] ?: 1) - 1
+                if (left > 0) {
+                    fileUsers[file.name] = left
+                } else {
+                    fileUsers.remove(file.name)
+                    if (!keptFiles.remove(file.name)) file.delete()
+                }
+            }
         }
     }
 
@@ -69,13 +100,28 @@ internal class StreamingMediaDownloader(
 
         val extension = extensionFor(filename, mimeType)
         val finalFile = File(cacheDirectory, "${sha256Hex(mxc.toByteArray())}.$extension")
+        return downloadLocks.getOrPut(finalFile.name) { Mutex() }.withLock {
+            downloadLocked(source, mxc, serverName, mediaId, finalFile, keepCached, onProgress)
+        }
+    }
+
+    private suspend fun downloadLocked(
+        source: MediaSource,
+        mxc: String,
+        serverName: String,
+        mediaId: String,
+        finalFile: File,
+        keepCached: Boolean,
+        onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+    ): MediaFile {
         if (finalFile.exists() && finalFile.length() > 0) {
             finalFile.setLastModified(System.currentTimeMillis())
             onProgress(finalFile.length(), finalFile.length())
-            return StreamedMediaFile(finalFile, keepCached = true)
+            return StreamedMediaFile(finalFile, keepCached)
         }
 
         val encryption = parseEncryption(source.json)
+        // Only one download of this file runs at a time (see downloadLocks), so a part file left here is from a download that was cut off.
         val partFile = File(cacheDirectory, "${finalFile.name}.part")
         partFile.delete()
 
@@ -134,9 +180,11 @@ internal class StreamingMediaDownloader(
         } finally {
             connection.disconnect()
         }
+        // Taken before anything else can delete or prune it.
+        val result = StreamedMediaFile(finalFile, keepCached)
         pruneCache(keep = finalFile)
         Timber.d("Streamed media download finished (${finalFile.length()} bytes)")
-        return StreamedMediaFile(finalFile, keepCached)
+        return result
     }
 
     private class Encryption(val key: ByteArray, val iv: ByteArray, val sha256: ByteArray?)
@@ -189,6 +237,8 @@ internal class StreamingMediaDownloader(
         for (file in files.sortedBy { it.lastModified() }) {
             if (total <= MAX_CACHE_BYTES) break
             if (file == keep) continue
+            // Never delete a file somebody is reading right now.
+            if (synchronized(fileUsers) { fileUsers.containsKey(file.name) }) continue
             total -= file.length()
             file.delete()
         }

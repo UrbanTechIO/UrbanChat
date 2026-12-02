@@ -57,6 +57,7 @@ import io.element.android.libraries.matrix.api.user.UserPresence
 import io.element.android.libraries.matrix.ui.safety.rememberHideInvitesAvatar
 import io.element.android.libraries.preferences.api.store.SessionPreferencesStore
 import io.element.android.libraries.urbanextras.UrbanExtras
+import io.element.android.libraries.urbanextras.archive.ArchivedChats
 import io.element.android.libraries.urbanextras.snooze.Snoozes
 import io.element.android.libraries.push.api.battery.BatteryOptimizationState
 import io.element.android.services.analytics.api.AnalyticsService
@@ -270,6 +271,7 @@ class RoomListPresenter(
         }
         val seenRoomInvites by remember { seenInvitesStore.seenRoomIds() }.collectAsState(emptySet())
         val lockedRoomIds by remember { sessionPreferencesStore.lockedRoomIds() }.collectAsState(emptySet())
+        val archivedRoomIds by remember { ArchivedChats.get(UrbanExtras.context).roomIds }.collectAsState()
         val securityBannerState by rememberSecurityBannerState(securityBannerDismissed)
         val dmUserIds = remember(roomSummaries) {
             roomSummaries.dataOrNull().orEmpty()
@@ -297,6 +299,8 @@ class RoomListPresenter(
                     batteryOptimizationState = batteryOptimizationPresenter.present(),
                     summaries = roomSummaries.dataOrNull().orEmpty()
                         .filterNot { lockedRoomIds.contains(it.roomId) }
+                        // An archived chat stays away until something arrives that would notify, which also brings it back for good.
+                        .filterNot { archivedRoomIds.contains(it.roomId.value) && !it.isHighlighted }
                         .map { summary ->
                             val presence = summary.heroes.firstOrNull()?.id?.let { presenceByUserId[UserId(it)] }
                             if (presence != null) summary.copy(presence = presence) else summary

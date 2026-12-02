@@ -30,6 +30,8 @@ import java.io.FileOutputStream
 
 internal const val APP_MEDIA_FOLDER_NAME = "UrbanChat"
 
+private val saveLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
 /**
  * The device-public Gallery folder scheme that [DefaultMediaDownloadCoordinator] automatically
  * saves every sent/received image and video into (see that class's own doc). Extracted into its
@@ -78,30 +80,73 @@ class GalleryMediaLookup(
     fun saveToGallery(sourceFile: File, key: String, fileExtension: String, mimeType: String, isSent: Boolean): Uri {
         val destination = mimeType.mediaSaveDestination(isSent)
         val filename = key.deterministicGalleryFilename(fileExtension)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val contentValues = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
-                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${destination.topLevelDirectory}/${destination.subPath}")
-            }
-            val outputUri = context.contentResolver.insert(destination.collectionUri, contentValues)
-                ?: error("Unable to create gallery entry")
-            sourceFile.inputStream().use { input ->
-                context.contentResolver.openOutputStream(outputUri).use { output ->
-                    input.copyTo(output!!)
+        // One save per file at a time, across every chat screen: a second one would otherwise add a second copy, or look at
+        // the first while it is still being written.
+        return synchronized(saveLocks.getOrPut(filename) { Any() }) {
+            findExistingGalleryUri(destination, filename)?.let { return@synchronized it }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                // Marked as pending while it is written, so nobody (this app's other screens, the Gallery) sees half of it.
+                val contentValues = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "${destination.topLevelDirectory}/${destination.subPath}")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
-            }
-            outputUri
-        } else {
-            val targetDir = File(Environment.getExternalStoragePublicDirectory(destination.topLevelDirectory), destination.subPath).apply { mkdirs() }
-            val targetFile = File(targetDir, filename)
-            sourceFile.inputStream().use { input ->
-                FileOutputStream(targetFile).use { output ->
-                    input.copyTo(output)
+                val outputUri = context.contentResolver.insert(destination.collectionUri, contentValues)
+                    ?: error("Unable to create gallery entry")
+                try {
+                    sourceFile.inputStream().use { input ->
+                        context.contentResolver.openOutputStream(outputUri).use { output ->
+                            input.copyTo(output!!)
+                        }
+                    }
+                    context.contentResolver.update(outputUri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                } catch (e: Throwable) {
+                    // Never leave a half-written file behind: it would be taken for the finished one from then on.
+                    runCatchingExceptions { context.contentResolver.delete(outputUri, null, null) }
+                    throw e
                 }
+                outputUri
+            } else {
+                val targetDir = File(Environment.getExternalStoragePublicDirectory(destination.topLevelDirectory), destination.subPath).apply { mkdirs() }
+                val targetFile = File(targetDir, filename)
+                val partFile = File(targetDir, "$filename.part")
+                try {
+                    sourceFile.inputStream().use { input ->
+                        FileOutputStream(partFile).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    if (!partFile.renameTo(targetFile)) error("Unable to store the file")
+                } catch (e: Throwable) {
+                    partFile.delete()
+                    throw e
+                }
+                fileProviderUriFor(targetFile)
             }
-            fileProviderUriFor(targetFile)
         }
+    }
+
+    /**
+     * False for a video in the Gallery that cannot be opened, which is what a download cut off in the middle leaves behind
+     * (left by earlier versions). Pictures are not checked: their formats have no reliable way to tell without the original.
+     */
+    fun isIntact(uri: Uri, mimeType: String): Boolean {
+        if (!mimeType.isMimeTypeVideo()) return true
+        val retriever = android.media.MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, uri)
+            retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION) != null
+        } catch (e: Exception) {
+            false
+        } finally {
+            runCatchingExceptions { retriever.release() }
+        }
+    }
+
+    /** Removes a Gallery entry found to be broken, so it is downloaded again. */
+    fun deleteGalleryEntry(uri: Uri) {
+        runCatchingExceptions { context.contentResolver.delete(uri, null, null) }
     }
 
     fun findExistingGalleryUri(destination: MediaSaveDestination, filename: String): Uri? {

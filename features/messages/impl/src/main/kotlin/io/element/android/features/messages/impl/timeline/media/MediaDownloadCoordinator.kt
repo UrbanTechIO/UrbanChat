@@ -192,10 +192,12 @@ class DefaultMediaDownloadCoordinator(
             val existingUri = runCatchingExceptions {
                 galleryMediaLookup.findExistingGalleryUri(destination, galleryFilename)
             }.getOrNull()
-            if (existingUri != null) {
+            if (existingUri != null && galleryMediaLookup.isIntact(existingUri, mimeType)) {
                 localUris[key] = existingUri
                 states[key] = MediaDownloadState.Downloaded
             } else {
+                // Saved earlier but cut off in the middle: remove it and download it again.
+                if (existingUri != null) galleryMediaLookup.deleteGalleryEntry(existingUri)
                 startDownload(mediaSource, mimeType, filename, fileExtension, isSent)
             }
         }

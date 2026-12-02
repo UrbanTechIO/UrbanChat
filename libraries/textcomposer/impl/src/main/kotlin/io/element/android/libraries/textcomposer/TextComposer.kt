@@ -783,10 +783,14 @@ private fun longClickModifier(onLongClick: (() -> Unit)?): Modifier {
             // Look at the touch first (Initial pass), before the button's own click handling sees it.
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             // A little longer than a normal long press, so a slow tap on send does not open "send later" by accident.
-            val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis + SEND_LATER_EXTRA_HOLD_MILLIS) {
+            // Only the time running out counts as a long press. The finger lifting, sliding off the button or the touch being
+            // taken over by something else also end the wait, and those are not a long press (they used to open it by mistake).
+            var timeRanOut = true
+            withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis + SEND_LATER_EXTRA_HOLD_MILLIS) {
                 waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                timeRanOut = false
             }
-            if (released == null) {
+            if (timeRanOut) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 latest()
                 // Keep the button from also treating the release as a normal tap.

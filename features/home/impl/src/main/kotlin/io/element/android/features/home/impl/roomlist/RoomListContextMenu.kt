@@ -29,6 +29,7 @@ import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.urbanextras.UrbanExtras
+import io.element.android.libraries.urbanextras.archive.ArchivedChats
 import io.element.android.libraries.urbanextras.snooze.Snoozes
 import io.element.android.libraries.urbanextras.ui.UrbanRequest
 import io.element.android.libraries.urbanextras.ui.UrbanRequests
@@ -77,6 +78,12 @@ fun RoomListContextMenu(
                 eventSink(RoomListEvent.HideContextMenu)
                 eventSink(RoomListEvent.SetRoomIsLocked(contextMenu.roomId, isLocked))
             },
+            onArchiveClick = {
+                eventSink(RoomListEvent.HideContextMenu)
+                // Read first, so the chat only comes back for something new.
+                eventSink(RoomListEvent.MarkAsRead(contextMenu.roomId))
+                ArchivedChats.get(UrbanExtras.context).archive(contextMenu.roomId.value)
+            },
             onSnoozeClick = { snoozedNow ->
                 eventSink(RoomListEvent.HideContextMenu)
                 if (snoozedNow) {
@@ -102,6 +109,7 @@ private fun RoomListModalBottomSheetContent(
     onLeaveRoomClick: () -> Unit,
     onFavoriteChange: (isFavorite: Boolean) -> Unit,
     onLockedChange: (isLocked: Boolean) -> Unit,
+    onArchiveClick: () -> Unit,
     onSnoozeClick: (snoozedNow: Boolean) -> Unit,
     isSnoozed: Boolean,
     onRoomMarkReadClick: () -> Unit,
@@ -202,6 +210,18 @@ private fun RoomListModalBottomSheetContent(
             modifier = Modifier.clickable { onLockedChange(!contextMenu.isLocked) },
             leadingContent = ListItemContent.Icon(
                 iconSource = IconSource.Vector(lockIcon)
+            ),
+        )
+        ListItem(
+            content = {
+                Text(
+                    text = stringResource(id = R.string.screen_roomlist_archive_chat),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            },
+            modifier = Modifier.clickable { onArchiveClick() },
+            leadingContent = ListItemContent.Icon(
+                iconSource = IconSource.Vector(CompoundIcons.ExportArchive())
             ),
         )
         ListItem(

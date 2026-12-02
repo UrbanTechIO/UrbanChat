@@ -327,6 +327,7 @@ internal fun ColumnScope.AdvancedChatsSection(state: AdvancedSettingsState) {
         onClick = { state.eventSink(AdvancedSettingsEvents.SetDownloadToGalleryEnabled(!state.downloadToGalleryEnabled)) }
     )
     io.element.android.libraries.urbanextras.ui.AutoDownloadSettings()
+    io.element.android.libraries.urbanextras.ui.StorageSettings()
     ListItem(
         content = {
             Text(text = stringResource(id = R.string.screen_advanced_settings_disable_link_previews_title))

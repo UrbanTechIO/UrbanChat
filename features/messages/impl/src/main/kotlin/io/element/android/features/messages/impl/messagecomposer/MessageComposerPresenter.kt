@@ -91,6 +91,7 @@ import io.element.android.libraries.textcomposer.mentions.MentionSpanProvider
 import io.element.android.libraries.textcomposer.mentions.ResolvedSuggestion
 import io.element.android.libraries.textcomposer.model.MarkdownTextEditorState
 import io.element.android.libraries.textcomposer.model.Message
+import io.element.android.libraries.core.silent.SilentMessageMarker
 import io.element.android.libraries.textcomposer.model.MessageComposerMode
 import io.element.android.libraries.textcomposer.model.Suggestion
 import io.element.android.libraries.textcomposer.model.TextEditorState
@@ -281,6 +282,14 @@ class MessageComposerPresenter(
                     } else {
                         messageComposerContext.composerMode = MessageComposerMode.Normal
                     }
+                }
+                is MessageComposerEvent.SendMessageSilently -> {
+                    sendSilently = true
+                    sessionCoroutineScope.sendMessage(
+                        markdownTextEditorState = markdownTextEditorState,
+                        richTextEditorState = richTextEditorState,
+                        slashCommandAction = slashCommandAction,
+                    )
                 }
                 is MessageComposerEvent.SendMessage -> {
                     sessionCoroutineScope.sendMessage(
@@ -507,12 +516,22 @@ class MessageComposerPresenter(
         }
     }
 
+    // Set by SendMessageSilently for the one send that follows it.
+    private var sendSilently = false
+
     private fun CoroutineScope.sendMessage(
         markdownTextEditorState: MarkdownTextEditorState,
         richTextEditorState: RichTextEditorState,
         slashCommandAction: MutableState<AsyncAction<Unit>>,
     ) = launch {
-        val message = currentComposerMessage(markdownTextEditorState, richTextEditorState, withMentions = true)
+        val silent = sendSilently
+        sendSilently = false
+        val composed = currentComposerMessage(markdownTextEditorState, richTextEditorState, withMentions = true)
+        val message = if (silent && composed.markdown.isNotBlank()) {
+            composed.copy(markdown = composed.markdown + SilentMessageMarker.MARKER, html = composed.html?.plus(SilentMessageMarker.MARKER))
+        } else {
+            composed
+        }
         val capturedMode = messageComposerContext.composerMode
 
         val slashCommand = if (capturedMode is MessageComposerMode.Normal) {

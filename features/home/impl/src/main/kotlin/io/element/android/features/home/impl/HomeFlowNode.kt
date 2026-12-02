@@ -35,6 +35,7 @@ import io.element.android.annotations.ContributesNode
 import io.element.android.features.home.api.HomeEntryPoint
 import io.element.android.features.home.impl.calls.findCallEventId
 import io.element.android.features.home.impl.components.RoomListMenuAction
+import io.element.android.features.home.impl.archivedchats.ArchivedChatsNode
 import io.element.android.features.home.impl.lockedchats.LockedChatsNode
 import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.features.home.impl.roomlist.RoomListEvent
@@ -140,6 +141,9 @@ class HomeFlowNode(
 
         @Parcelize
         data object LockedChats : NavTarget
+
+        @Parcelize
+        data object ArchivedChats : NavTarget
     }
 
     private fun navigateToReportRoom(roomId: RoomId) {
@@ -160,6 +164,9 @@ class HomeFlowNode(
             }
             RoomListMenuAction.LockedChats -> {
                 backstack.push(NavTarget.LockedChats)
+            }
+            RoomListMenuAction.ArchivedChats -> {
+                backstack.push(NavTarget.ArchivedChats)
             }
         }
     }
@@ -316,6 +323,24 @@ class HomeFlowNode(
                     }
                 }
                 createNode<LockedChatsNode>(buildContext, listOf(callback))
+            }
+            NavTarget.ArchivedChats -> {
+                val callback = object : ArchivedChatsNode.Callback {
+                    override fun onRoomClick(roomId: RoomId) {
+                        sessionCoroutineScope.launch {
+                            runCatchingExceptions {
+                                matrixClient.getJoinedRoom(roomId)
+                            }.onSuccess { joinedRoom ->
+                                this@HomeFlowNode.callback.navigateToRoom(roomId, joinedRoom)
+                            }.onFailure {
+                                if (it !is CancellationException) {
+                                    this@HomeFlowNode.callback.navigateToRoom(roomId, null)
+                                }
+                            }
+                        }
+                    }
+                }
+                createNode<ArchivedChatsNode>(buildContext, listOf(callback))
             }
             NavTarget.Root -> rootNode(buildContext)
         }

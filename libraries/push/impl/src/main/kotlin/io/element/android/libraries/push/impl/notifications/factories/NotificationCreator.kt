@@ -226,6 +226,9 @@ class DefaultNotificationCreator(
             .setCategory(category)
             .setNumber(events.size)
             .setOnlyAlertOnce(roomInfo.isUpdated)
+            // An update of a notification already on screen keeps that notification's channel, which may make a sound: a
+            // silent message (see SilentMessageMarker) must not ring or vibrate however the notification was first shown.
+            .setSilent(events.lastOrNull()?.noisy == false)
             .setWhen(lastMessageTimestamp)
             // MESSAGING_STYLE sets title and content for API 16 and above devices.
             .setStyle(messagingStyle)

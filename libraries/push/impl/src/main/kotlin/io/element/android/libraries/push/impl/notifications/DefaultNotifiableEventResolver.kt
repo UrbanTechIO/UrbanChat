@@ -188,7 +188,7 @@ class DefaultNotifiableEventResolver(
                     roomId = roomId,
                     eventId = eventId,
                     threadId = threadId.takeIf { featureFlagService.isFeatureEnabled(FeatureFlags.Threads) },
-                    noisy = isNoisy && !SilentMessageMarker.isSilent(messageBody),
+                    noisy = isNoisy && !content.isSilentMessage(messageBody),
                     timestamp = this.timestamp,
                     senderDisambiguatedDisplayName = senderDisambiguatedDisplayName,
                     body = messageBody,
@@ -515,3 +515,10 @@ internal fun buildNotifiableMessageEvent(
     type = type,
     hasMentionOrReply = hasMentionOrReply,
 )
+
+/** A message sent with "Send silently" carries the invisible marker in its text, its formatted text or what is shown of it. */
+private fun NotificationContent.MessageLike.RoomMessage.isSilentMessage(shownText: String?): Boolean {
+    val type = messageType
+    return SilentMessageMarker.isSilent(shownText) ||
+        (type is TextMessageType && (SilentMessageMarker.isSilent(type.body) || SilentMessageMarker.isSilent(type.formatted?.body)))
+}

@@ -116,4 +116,6 @@ dependencies {
     testImplementation(projects.libraries.emoji.impl)
     testImplementation(projects.libraries.emoji.test)
     testImplementation(projects.libraries.slashcommands.test)
+    // The real org.json: android.jar only has stubs, and the UrbanChat extras stores read JSON in presenters.
+    testImplementation("org.json:json:20251224")
 }

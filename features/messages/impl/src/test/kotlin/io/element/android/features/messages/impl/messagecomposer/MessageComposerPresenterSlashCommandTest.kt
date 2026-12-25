@@ -9,6 +9,7 @@
 
 package io.element.android.features.messages.impl.messagecomposer
 
+import android.content.Context
 import android.net.Uri
 import app.cash.turbine.ReceiveTurbine
 import com.google.common.truth.Truth.assertThat
@@ -318,6 +319,7 @@ class MessageComposerPresenterSlashCommandTest {
         featureFlagService = featureFlagService,
         contentScannerService = { _, _ -> },
         contentValidationCache = InMemoryEventContentValidationCache(),
+        context = mockk<Context>(),
     ).apply {
         isTesting = true
         showTextFormatting = isRichTextEditorEnabled

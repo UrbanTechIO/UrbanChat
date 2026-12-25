@@ -122,6 +122,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import uniffi.wysiwyg_composer.MentionsState
 import java.io.File
 
@@ -1652,6 +1653,7 @@ class MessageComposerPresenterTest : RobolectricTest() {
         featureFlagService = featureFlagService,
         contentScannerService = { _, _ -> },
         contentValidationCache = InMemoryEventContentValidationCache(),
+        context = RuntimeEnvironment.getApplication(),
     ).apply {
         isTesting = true
         showTextFormatting = isRichTextEditorEnabled

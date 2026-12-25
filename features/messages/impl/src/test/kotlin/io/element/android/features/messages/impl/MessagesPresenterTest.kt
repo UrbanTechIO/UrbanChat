@@ -10,6 +10,7 @@
 
 package io.element.android.features.messages.impl
 
+import android.net.Uri
 import androidx.lifecycle.Lifecycle
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.PinUnpinAction
@@ -31,6 +32,8 @@ import io.element.android.features.messages.impl.timeline.MarkAsFullyRead
 import io.element.android.features.messages.impl.timeline.TimelineController
 import io.element.android.features.messages.impl.timeline.TimelineEvent
 import io.element.android.features.messages.impl.timeline.aTimelineState
+import io.element.android.features.messages.impl.timeline.media.MediaDownloadCoordinator
+import io.element.android.features.messages.impl.timeline.media.MediaDownloadState
 import io.element.android.features.messages.impl.timeline.model.TimelineItemThreadInfo
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemFileContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemImageContent
@@ -40,6 +43,8 @@ import io.element.android.features.messages.impl.timeline.model.event.aTimelineI
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemPollContent
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.protection.aTimelineProtectionState
+import io.element.android.features.messages.impl.timeline.urlpreview.UrlPreviewCoordinator
+import io.element.android.features.messages.impl.timeline.urlpreview.UrlPreviewLoadState
 import io.element.android.features.messages.test.timeline.FakeHtmlConverterProvider
 import io.element.android.features.messages.test.timeline.voicemessages.composer.FakeDefaultVoiceMessageComposerPresenterFactory
 import io.element.android.features.roomcall.api.aStandByCallState
@@ -79,12 +84,12 @@ import io.element.android.libraries.matrix.test.AN_EVENT_ID
 import io.element.android.libraries.matrix.test.AN_EXCEPTION
 import io.element.android.libraries.matrix.test.A_CAPTION
 import io.element.android.libraries.matrix.test.A_ROOM_ID
-import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.A_SESSION_ID_2
 import io.element.android.libraries.matrix.test.A_THREAD_ID
 import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.A_USER_ID_2
+import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.core.aBuildMeta
 import io.element.android.libraries.matrix.test.encryption.FakeEncryptionService
 import io.element.android.libraries.matrix.test.permalink.FakePermalinkParser
@@ -95,9 +100,9 @@ import io.element.android.libraries.matrix.test.room.aRoomMember
 import io.element.android.libraries.matrix.test.room.powerlevels.FakeRoomPermissions
 import io.element.android.libraries.matrix.test.room.threads.FakeThreadsListService
 import io.element.android.libraries.matrix.test.timeline.FakeTimeline
-import io.element.android.libraries.preferences.test.InMemoryAppPreferencesStore
 import io.element.android.libraries.matrix.test.timeline.aTimelineItemDebugInfo
 import io.element.android.libraries.matrix.ui.messages.reply.InReplyToDetails
+import io.element.android.libraries.preferences.test.InMemoryAppPreferencesStore
 import io.element.android.libraries.textcomposer.model.MessageComposerMode
 import io.element.android.libraries.textcomposer.model.TextEditorState
 import io.element.android.libraries.textcomposer.model.aTextEditorStateMarkdown
@@ -130,6 +135,9 @@ import kotlin.time.Duration.Companion.seconds
 class MessagesPresenterTest {
     @get:Rule
     val warmUpRule = WarmUpRule()
+
+    @get:Rule
+    val urbanExtrasRule = UrbanExtrasRule()
 
     @Test
     fun `present - initial state`() = runTest {
@@ -1420,6 +1428,28 @@ class MessagesPresenterTest {
             liveLocationShareManager = liveLocationShareManager,
             appPreferencesStore = InMemoryAppPreferencesStore(),
             sessionCoroutineScope = backgroundScope,
+            mediaDownloadCoordinator = NoOpMediaDownloadCoordinator,
+            urlPreviewCoordinator = NoOpUrlPreviewCoordinator,
         )
     }
+}
+
+private object NoOpMediaDownloadCoordinator : MediaDownloadCoordinator {
+    override fun stateFor(mediaSource: MediaSource) = MediaDownloadState.NotDownloaded
+    override fun bytesDownloadedFor(mediaSource: MediaSource): Long? = null
+    override fun cancelDownload(mediaSource: MediaSource) = Unit
+    override fun localUriFor(mediaSource: MediaSource): Uri? = null
+    override fun verifyLocalFileStillExists(mediaSource: MediaSource): Boolean = false
+    override fun ensureDownloaded(
+        mediaSource: MediaSource,
+        mimeType: String,
+        filename: String,
+        fileExtension: String,
+        isSent: Boolean,
+    ) = Unit
+}
+
+private object NoOpUrlPreviewCoordinator : UrlPreviewCoordinator {
+    override fun stateFor(url: String): UrlPreviewLoadState? = null
+    override fun ensureFetched(url: String) = Unit
 }

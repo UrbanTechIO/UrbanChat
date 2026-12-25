@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.actionlist
 
 import com.google.common.truth.Truth.assertThat
+import io.element.android.features.messages.impl.UrbanExtrasRule
 import io.element.android.features.messages.impl.aUserEventPermissions
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemActionPostProcessor
@@ -55,6 +56,9 @@ import org.junit.Test
 class ActionListPresenterTest {
     @get:Rule
     val warmUpRule = WarmUpRule()
+
+    @get:Rule
+    val urbanExtrasRule = UrbanExtrasRule()
 
     private val suggestedEmojis = persistentListOf("👍️", "👎️", "🔥", "❤️", "👏")
 
@@ -175,9 +179,11 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                     ),
@@ -222,9 +228,11 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.ReplyInThread,
                         TimelineItemAction.Forward,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                     ),
@@ -267,9 +275,11 @@ class ActionListPresenterTest {
                     verifiedUserSendFailure = VerifiedUserSendFailure.None,
                     actions = persistentListOf(
                         TimelineItemAction.Forward,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                     ),
@@ -313,9 +323,11 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                         TimelineItemAction.Redact,
@@ -360,9 +372,11 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                         TimelineItemAction.Redact,
@@ -407,9 +421,11 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.Redact,
                     ),
@@ -454,9 +470,11 @@ class ActionListPresenterTest {
                         TimelineItemAction.ReplyInThread,
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.Redact,
                     ),
@@ -500,9 +518,11 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -543,8 +563,10 @@ class ActionListPresenterTest {
                     verifiedUserSendFailure = VerifiedUserSendFailure.None,
                     actions = persistentListOf(
                         TimelineItemAction.Forward,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -588,8 +610,9 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.AddCaption,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.Redact,
                     ),
@@ -636,9 +659,10 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.EditCaption,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyCaption,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.RemoveCaption,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.Redact,
@@ -685,9 +709,10 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyCaption,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                     ),
@@ -795,9 +820,11 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.Redact,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -840,8 +867,10 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.Redact,
                     ),
@@ -891,9 +920,11 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Translate,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Unpin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.Redact,
                     ),
@@ -984,6 +1015,7 @@ class ActionListPresenterTest {
                     verifiedUserSendFailure = VerifiedUserSendFailure.None,
                     actions = persistentListOf(
                         TimelineItemAction.Edit,
+                        TimelineItemAction.Translate,
                         TimelineItemAction.CopyText,
                         TimelineItemAction.Redact,
                     ),
@@ -1026,8 +1058,9 @@ class ActionListPresenterTest {
                         TimelineItemAction.EndPoll,
                         TimelineItemAction.Reply,
                         TimelineItemAction.EditPoll,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.Redact,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -1068,8 +1101,9 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.EndPoll,
                         TimelineItemAction.Reply,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.Redact,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -1109,8 +1143,9 @@ class ActionListPresenterTest {
                     verifiedUserSendFailure = VerifiedUserSendFailure.None,
                     actions = persistentListOf(
                         TimelineItemAction.Reply,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.Redact,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -1153,8 +1188,10 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Transcribe,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.Redact,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -1263,8 +1300,10 @@ class ActionListPresenterTest {
                         // This is Reply, not ReplyInThread
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Transcribe,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.Redact,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -1315,8 +1354,10 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.ReplyInThread,
                         TimelineItemAction.Forward,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Transcribe,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.Redact,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -1368,8 +1409,10 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.ReplyInThread,
                         TimelineItemAction.Forward,
-                        TimelineItemAction.CopyLink,
+                        TimelineItemAction.Transcribe,
+                        TimelineItemAction.RemindMe,
                         TimelineItemAction.Pin,
+                        TimelineItemAction.CopyLink,
                         TimelineItemAction.Redact,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -1420,6 +1463,7 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         // Can't reply in thread for local events
                         TimelineItemAction.Reply,
+                        TimelineItemAction.Transcribe,
                         TimelineItemAction.Redact,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -1464,8 +1508,8 @@ class ActionListPresenterTest {
             val successState = awaitItem()
             assertThat(successState.target).isInstanceOf(ActionListState.Target.Success::class.java)
 
-            // Check items are deduplicated between suggested and recent emojis and we take at most 100 items
-            val expectedEmojis = (suggestedEmojis + persistentListOf(":)") + otherEmojis).take(100)
+            // Check items are deduplicated between suggested and recent emojis and we take at most 10 items
+            val expectedEmojis = (suggestedEmojis + persistentListOf(":)") + otherEmojis).take(10)
             assertThat((successState.target as ActionListState.Target.Success).recentEmojis)
                 .isEqualTo(expectedEmojis)
         }

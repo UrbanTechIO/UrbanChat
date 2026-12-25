@@ -12,6 +12,7 @@ import app.cash.turbine.ReceiveTurbine
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.location.test.FakeActiveLiveLocationShareManager
 import io.element.android.features.messages.impl.FakeMessagesNavigator
+import io.element.android.features.messages.impl.UrbanExtrasRule
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.aResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.fixtures.aMessageEvent
 import io.element.android.features.messages.impl.fixtures.aTimelineItemsFactoryCreator
@@ -107,6 +108,9 @@ import kotlin.time.Duration.Companion.seconds
 class TimelinePresenterTest {
     @get:Rule
     val warmUpRule = WarmUpRule()
+
+    @get:Rule
+    val urbanExtrasRule = UrbanExtrasRule()
 
     @Test
     fun `present - initial state`() = runTest {

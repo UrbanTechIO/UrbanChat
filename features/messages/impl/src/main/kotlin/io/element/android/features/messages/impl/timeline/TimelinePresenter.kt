@@ -362,8 +362,11 @@ class TimelinePresenter(
         }
 
         // Disappearing messages: every so often, drop the messages that have expired in the meantime.
-        LaunchedEffect(Unit) {
-            while (true) {
+        // Only while this chat has a rule: an endless timer otherwise wakes the app for nothing and keeps tests from ever going idle.
+        val disappearingRules by remember { DisappearingMessages.get(UrbanExtras.context).rules }.collectAsState()
+        val hasDisappearingRule = (disappearingRules[room.roomId.value]?.seconds ?: 0L) > 0L
+        LaunchedEffect(hasDisappearingRule) {
+            while (hasDisappearingRule) {
                 delay(20_000)
                 val current = timelineItems.splitPhotoAlbums()
                 val remaining = applyDisappearing(current, this)

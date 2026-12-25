@@ -25,7 +25,12 @@ import io.element.android.features.share.api.ShareIntentData
 import io.element.android.features.share.api.UriToShare
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.core.mimetype.MimeTypes
+import io.element.android.libraries.featureflag.api.FeatureFlagService
+import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.api.MatrixClient
+import io.element.android.libraries.matrix.api.media.FileInfo
+import io.element.android.libraries.matrix.api.media.MediaFile
 import io.element.android.libraries.matrix.test.A_MESSAGE
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.FakeMatrixClient
@@ -33,9 +38,9 @@ import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
 import io.element.android.libraries.matrix.test.timeline.FakeTimeline
 import io.element.android.libraries.mediaupload.api.MediaOptimizationConfigProvider
 import io.element.android.libraries.mediaupload.api.MediaSenderRoomFactory
+import io.element.android.libraries.mediaupload.api.MediaUploadInfo
 import io.element.android.libraries.mediaupload.test.FakeMediaOptimizationConfigProvider
 import io.element.android.libraries.mediaupload.test.FakeMediaSender
-import io.element.android.libraries.matrix.api.media.MediaFile
 import io.element.android.libraries.mediaviewer.api.MediaInfo
 import io.element.android.libraries.mediaviewer.api.local.LocalMedia
 import io.element.android.libraries.mediaviewer.api.local.LocalMediaFactory
@@ -47,10 +52,11 @@ import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import io.element.android.tests.testutils.testCoroutineDispatchers
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 class SharePresenterTest : RobolectricTest() {
     @get:Rule
@@ -176,6 +182,38 @@ class SharePresenterTest : RobolectricTest() {
             sendMediaResult.assertions().isCalledOnce()
         }
     }
+
+    @Test
+    fun `present - several shared pictures are sent as one album`() = runTest {
+        val sendGalleryResult = lambdaRecorder<Result<Unit>> { Result.success(Unit) }
+        val matrixClient = FakeMatrixClient().apply {
+            givenGetRoomResult(A_ROOM_ID, FakeJoinedRoom(liveTimeline = FakeTimeline()))
+        }
+        val mediaSender = FakeMediaSender(
+            preProcessMediaResult = { Result.success(MediaUploadInfo.AnyFile(File("a"), FileInfo(null, null, null, null))) },
+            sendGalleryResult = sendGalleryResult,
+        )
+        val presenter = createSharePresenter(
+            matrixClient = matrixClient,
+            shareIntentData = ShareIntentData.Uris(
+                text = A_MESSAGE,
+                listOf(
+                    UriToShare(uri = Uri.parse("content://one.jpg"), mimeType = MimeTypes.Jpeg),
+                    UriToShare(uri = Uri.parse("content://two.jpg"), mimeType = MimeTypes.Jpeg),
+                )
+            ),
+            mediaSenderRoomFactory = MediaSenderRoomFactory { mediaSender },
+        )
+        moleculeFlow(RecompositionMode.Immediate) {
+            presenter.present()
+        }.test {
+            awaitItem()
+            presenter.onRoomSelected(listOf(A_ROOM_ID))
+            assertThat(awaitItem().shareAction.isLoading()).isTrue()
+            assertThat(awaitItem().shareAction.isSuccess()).isTrue()
+            sendGalleryResult.assertions().isCalledOnce()
+        }
+    }
 }
 
 internal fun TestScope.createSharePresenter(
@@ -190,6 +228,9 @@ internal fun TestScope.createSharePresenter(
     sessionPreferencesStore: SessionPreferencesStore = InMemorySessionPreferencesStore(),
     biometricAuthenticatorManager: BiometricAuthenticatorManager = FakeBiometricAuthenticatorManager(),
     chatLockUnlockTracker: ChatLockUnlockTracker = FakeChatLockUnlockTracker(),
+    featureFlagService: FeatureFlagService = FakeFeatureFlagService(
+        initialState = mapOf(FeatureFlags.SendGalleryMessages.key to true),
+    ),
 ): SharePresenter {
     return SharePresenter(
         shareIntentData = shareIntentData,
@@ -205,6 +246,7 @@ internal fun TestScope.createSharePresenter(
         sessionPreferencesStore = sessionPreferencesStore,
         biometricAuthenticatorManager = biometricAuthenticatorManager,
         chatLockUnlockTracker = chatLockUnlockTracker,
+        featureFlagService = featureFlagService,
     )
 }
 

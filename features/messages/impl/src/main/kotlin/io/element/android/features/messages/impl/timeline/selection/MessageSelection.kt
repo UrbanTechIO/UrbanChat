@@ -7,6 +7,7 @@
 
 package io.element.android.features.messages.impl.timeline.selection
 
+import io.element.android.features.messages.impl.timeline.groups.albumEvents
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,8 +34,10 @@ object MessageSelection {
 
     fun toggle(event: TimelineItem.Event) {
         if (!isSelectable(event)) return
+        // Ticking a photo album ticks every message in it.
+        val events = event.albumEvents.ifEmpty { listOf(event) }
         _selected.update { current ->
-            if (current.containsKey(event.id)) current - event.id else current + (event.id to event)
+            if (current.containsKey(event.id)) current - events.map { it.id }.toSet() else current + events.associateBy { it.id }
         }
     }
 

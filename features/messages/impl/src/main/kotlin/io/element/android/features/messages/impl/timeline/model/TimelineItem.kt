@@ -51,7 +51,7 @@ sealed interface TimelineItem {
     fun isEvent(eventId: EventId?): Boolean {
         if (eventId == null) return false
         return when (this) {
-            is Event -> this.eventId == eventId
+            is Event -> this.eventId == eventId || (content as? TimelineItemGalleryContent)?.albumEvents?.any { it.eventId == eventId } == true
             else -> false
         }
     }

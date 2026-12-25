@@ -119,6 +119,9 @@ interface MediaDownloadCoordinator {
      * cannot be fetched (yet), for instance while our own note is still uploading.
      */
     suspend fun cachedVideoFile(mediaSource: MediaSource, mimeType: String, filename: String): File? = null
+
+    /** The audio of a sound sticker as a local file (downloaded and, in encrypted chats, decrypted once), or null if it cannot be fetched. */
+    suspend fun cachedSoundFile(mediaSource: MediaSource, mimeType: String): File? = null
 }
 
 @ContributesBinding(RoomScope::class)
@@ -250,6 +253,23 @@ class DefaultMediaDownloadCoordinator(
                 mediaFile.toFile().copyTo(target, overwrite = true)
             }
         }.onFailure { Timber.d(it, "Video note not available yet") }.getOrNull()
+    }
+
+    override suspend fun cachedSoundFile(mediaSource: MediaSource, mimeType: String): File? {
+        val extension = when {
+            mimeType.contains("mpeg") -> "mp3"
+            mimeType.contains("ogg") || mimeType.contains("opus") -> "ogg"
+            mimeType.contains("wav") -> "wav"
+            mimeType.contains("webm") -> "webm"
+            else -> "m4a"
+        }
+        val target = File(File(cacheDirectory, "stickersounds").also { it.mkdirs() }, "${mediaSource.safeUrl.hashCode().toUInt()}.$extension")
+        if (target.exists() && target.length() > 0) return target
+        return runCatchingExceptions {
+            mediaLoader.downloadMediaFile(source = mediaSource, mimeType = mimeType, filename = target.name).getOrThrow().use { mediaFile ->
+                mediaFile.toFile().copyTo(target, overwrite = true)
+            }
+        }.onFailure { Timber.d(it, "Sticker sound not available") }.getOrNull()
     }
 
     private fun startDownload(

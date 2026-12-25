@@ -67,7 +67,10 @@ fun TimelineItemGalleryView(
     onGalleryItemClick: (Int) -> Unit,
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onItemLongClick: ((Int) -> Unit)? = null,
 ) {
+    // Without a long press per item, every tile opens the menu of the whole message.
+    val itemLongClick: (Int) -> (() -> Unit)? = { index -> onItemLongClick?.let { { it(index) } } ?: onLongClick }
     val totalItems = content.items.size
     val showOverflow = totalItems > MAX_TILES
     val overflowCount = totalItems - MAX_TILES
@@ -89,13 +92,13 @@ fun TimelineItemGalleryView(
                     eventId = eventId,
                     items = content.items,
                     onItemClick = onGalleryItemClick,
-                    onLongClick = onLongClick,
+                    itemLongClick = itemLongClick,
                 )
                 3 -> ThreeItemLayout(
                     eventId = eventId,
                     items = content.items,
                     onItemClick = onGalleryItemClick,
-                    onLongClick = onLongClick,
+                    itemLongClick = itemLongClick,
                 )
                 else -> FourPlusItemLayout(
                     eventId = eventId,
@@ -103,7 +106,7 @@ fun TimelineItemGalleryView(
                     showOverflow = showOverflow,
                     overflowCount = overflowCount,
                     onItemClick = onGalleryItemClick,
-                    onLongClick = onLongClick,
+                    itemLongClick = itemLongClick,
                 )
             }
         }
@@ -135,7 +138,7 @@ private fun TwoItemLayout(
     eventId: EventId?,
     items: ImmutableList<GalleryItem>,
     onItemClick: (Int) -> Unit,
-    onLongClick: (() -> Unit)?,
+    itemLongClick: (Int) -> (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier.width(GALLERY_WIDTH),
@@ -148,7 +151,7 @@ private fun TwoItemLayout(
                 isLast = false,
                 remainingCount = 0,
                 onClick = { onItemClick(index) },
-                onLongClick = onLongClick,
+                onLongClick = itemLongClick(index),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(TWO_IMAGE_ROW_HEIGHT),
@@ -162,7 +165,7 @@ private fun ThreeItemLayout(
     eventId: EventId?,
     items: ImmutableList<GalleryItem>,
     onItemClick: (Int) -> Unit,
-    onLongClick: (() -> Unit)?,
+    itemLongClick: (Int) -> (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier.width(GALLERY_WIDTH),
@@ -174,7 +177,7 @@ private fun ThreeItemLayout(
             isLast = false,
             remainingCount = 0,
             onClick = { onItemClick(0) },
-            onLongClick = onLongClick,
+            onLongClick = itemLongClick(0),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(SINGLE_IMAGE_HEIGHT),
@@ -190,7 +193,7 @@ private fun ThreeItemLayout(
                     isLast = false,
                     remainingCount = 0,
                     onClick = { onItemClick(it) },
-                    onLongClick = onLongClick,
+                    onLongClick = itemLongClick(it),
                     modifier = Modifier
                         .weight(1f)
                         .height(TWO_IMAGE_ROW_HEIGHT),
@@ -207,7 +210,7 @@ private fun FourPlusItemLayout(
     showOverflow: Boolean,
     overflowCount: Int,
     onItemClick: (Int) -> Unit,
-    onLongClick: (() -> Unit)?,
+    itemLongClick: (Int) -> (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier.width(GALLERY_WIDTH),
@@ -224,7 +227,7 @@ private fun FourPlusItemLayout(
                     isLast = false,
                     remainingCount = 0,
                     onClick = { onItemClick(it) },
-                    onLongClick = onLongClick,
+                    onLongClick = itemLongClick(it),
                     modifier = Modifier
                         .weight(1f)
                         .height(TWO_IMAGE_ROW_HEIGHT),
@@ -247,7 +250,7 @@ private fun FourPlusItemLayout(
                         isLast = isOverflowItem,
                         remainingCount = if (isOverflowItem) overflowCount else 0,
                         onClick = { onItemClick(itemIndex) },
-                        onLongClick = onLongClick,
+                        onLongClick = itemLongClick(itemIndex),
                         modifier = Modifier
                             .weight(1f)
                             .height(bottomRowHeight),
@@ -268,7 +271,7 @@ private fun GalleryItemCell(
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val eventContentValidationState = rememberEventContentValidationState(eventId, needsValidation = true)
+    val eventContentValidationState = rememberEventContentValidationState(item.eventId ?: eventId, needsValidation = true)
     val thumbnailContentValidationState by eventContentValidationState.collectMediaState(item.thumbnailSource?.safeUrl)
     val mediaContentValidationState by eventContentValidationState.collectMediaState(item.mediaSource.safeUrl)
 

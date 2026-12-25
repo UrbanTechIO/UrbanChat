@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.timeline
 
 import dev.zacsweers.metro.Inject
+import io.element.android.features.messages.impl.timeline.groups.albumEvents
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.libraries.matrix.api.core.EventId
 import kotlinx.coroutines.CompletableDeferred
@@ -62,6 +63,10 @@ class TimelineItemIndexer {
     }
 
     private fun processEvent(event: TimelineItem.Event, index: Int) {
+        // A photo album is one row for several events.
+        event.albumEvents.forEach { albumEvent ->
+            albumEvent.eventId?.let { timelineEventsIndexes[it] = index }
+        }
         if (event.eventId == null) return
         timelineEventsIndexes[event.eventId] = index
     }

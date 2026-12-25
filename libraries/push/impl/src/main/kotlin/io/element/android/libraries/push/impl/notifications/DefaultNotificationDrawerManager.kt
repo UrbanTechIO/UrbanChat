@@ -12,6 +12,8 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import io.element.android.features.lockscreen.api.LockScreenService
+import io.element.android.libraries.urbanextras.UrbanExtras
+import io.element.android.libraries.urbanextras.look.NotificationPrivacy
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.matrix.api.MatrixClientProvider
 import io.element.android.libraries.matrix.api.core.EventId
@@ -200,7 +202,8 @@ class DefaultNotificationDrawerManager(
             it.sessionId
         }
 
-        val isAppLocked = lockScreenService.isPinSetup().first()
+        // Notifications of a locked app only count the messages, unless the person chose to see them in full (Settings, Privacy).
+        val isAppLocked = lockScreenService.isPinSetup().first() && !NotificationPrivacy.showContentWhenLocked(UrbanExtras.context)
 
         for ((sessionId, notifiableEvents) in eventsForSessions) {
             val client = matrixClientProvider.getOrRestore(sessionId).getOrThrow()

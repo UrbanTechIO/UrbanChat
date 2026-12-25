@@ -31,8 +31,11 @@ import io.element.android.features.messages.impl.crypto.sendfailure.resolve.Reso
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactory
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactoryConfig
+import io.element.android.features.messages.impl.timeline.groups.mergePhotoAlbums
+import io.element.android.features.messages.impl.timeline.groups.splitPhotoAlbums
 import io.element.android.features.messages.impl.timeline.model.NewEventState
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.model.virtual.TimelineItemReadMarkerModel
 import io.element.android.features.messages.impl.timeline.model.virtual.TimelineItemTypingNotificationModel
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionEvent
@@ -50,12 +53,7 @@ import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
-import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextContent
 import io.element.android.libraries.matrix.api.core.EventId
-import io.element.android.libraries.urbanextras.UrbanExtras
-import io.element.android.libraries.urbanextras.disappearing.DisappearingCodec
-import io.element.android.libraries.urbanextras.disappearing.DisappearingMessages
-import io.element.android.libraries.urbanextras.ui.MessageEffects
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.asEventId
 import io.element.android.libraries.matrix.api.room.JoinedRoom
@@ -65,6 +63,10 @@ import io.element.android.libraries.matrix.api.timeline.ReceiptType
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.api.timeline.item.event.TimelineItemEventOrigin
 import io.element.android.libraries.preferences.api.store.SessionPreferencesStore
+import io.element.android.libraries.urbanextras.UrbanExtras
+import io.element.android.libraries.urbanextras.disappearing.DisappearingCodec
+import io.element.android.libraries.urbanextras.disappearing.DisappearingMessages
+import io.element.android.libraries.urbanextras.ui.MessageEffects
 import io.element.android.services.analytics.api.AnalyticsLongRunningTransaction.DisplayFirstTimelineItems
 import io.element.android.services.analytics.api.AnalyticsLongRunningTransaction.NotificationToMessage
 import io.element.android.services.analytics.api.AnalyticsLongRunningTransaction.OpenRoom
@@ -323,7 +325,7 @@ class TimelinePresenter(
         LaunchedEffect(Unit) {
             timelineItemsFactory.timelineItems
                 .onEach { newTimelineItems ->
-                    val visibleItems = applyDisappearing(newTimelineItems, this)
+                    val visibleItems = applyDisappearing(newTimelineItems, this).mergePhotoAlbums()
                     timelineItemIndexer.process(visibleItems)
                     timelineItems = visibleItems.toImmutableList()
 
@@ -363,8 +365,10 @@ class TimelinePresenter(
         LaunchedEffect(Unit) {
             while (true) {
                 delay(20_000)
-                val visible = applyDisappearing(timelineItems, this)
-                if (visible.size != timelineItems.size) {
+                val current = timelineItems.splitPhotoAlbums()
+                val remaining = applyDisappearing(current, this)
+                if (remaining.size != current.size) {
+                    val visible = remaining.mergePhotoAlbums()
                     timelineItemIndexer.process(visible)
                     timelineItems = visible.toImmutableList()
                 }

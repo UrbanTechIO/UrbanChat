@@ -7,9 +7,12 @@
 
 package io.element.android.features.messages.impl.timeline.model.event
 
+import io.element.android.features.messages.impl.timeline.model.TimelineItem
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.ui.media.MediaRequestData
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlin.time.Duration
 
 data class TimelineItemGalleryContent(
@@ -18,6 +21,8 @@ data class TimelineItemGalleryContent(
     val formattedCaption: CharSequence?,
     override val isEdited: Boolean,
     val items: ImmutableList<GalleryItem>,
+    /** UrbanChat: the separate messages shown as this grid, oldest-first. Empty for a real gallery message. */
+    val albumEvents: ImmutableList<TimelineItem.Event> = persistentListOf(),
 ) : TimelineItemEventContent, TimelineItemEventMutableContent {
     override val type: String = "TimelineItemGalleryContent"
 
@@ -36,6 +41,8 @@ data class GalleryItem(
     val thumbnailHeight: Int?,
     val blurhash: String?,
     val duration: Duration = Duration.ZERO,
+    /** The message this item comes from, when it is not the one that holds the gallery. */
+    val eventId: EventId? = null,
 ) {
     enum class Type {
         Image,

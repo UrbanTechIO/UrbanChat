@@ -24,7 +24,9 @@ data class TimelineItemStickerContent(
     val blurhash: String?,
     val width: Int?,
     val height: Int?,
-    val aspectRatio: Float?
+    val aspectRatio: Float?,
+    /** The sound this sticker carries (an UrbanChat extension), or null for an ordinary sticker. */
+    val sound: StickerSound? = null,
 ) : TimelineItemEventContentWithAttachment {
     override val type: String = "TimelineItemStickerContent"
 
@@ -32,3 +34,10 @@ data class TimelineItemStickerContent(
        we allow using the mediaSource (unless the url is empty) */
     val preferredMediaSource = if (mediaSource.safeUrl.isEmpty()) thumbnailSource else mediaSource
 }
+
+/** The audio of a sound sticker: where to fetch it and how long it is. */
+data class StickerSound(
+    val source: MediaSource,
+    val mimeType: String,
+    val durationMillis: Long?,
+)

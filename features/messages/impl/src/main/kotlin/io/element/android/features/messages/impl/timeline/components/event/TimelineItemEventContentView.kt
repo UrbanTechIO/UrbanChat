@@ -49,6 +49,7 @@ import io.element.android.features.messages.impl.timeline.model.event.TimelineIt
 import io.element.android.features.messages.impl.timeline.model.event.captionOrNull
 import io.element.android.features.messages.impl.timeline.model.event.ensureActiveLiveLocation
 import io.element.android.features.messages.impl.timeline.model.event.formattedCaptionOrNull
+import io.element.android.features.messages.impl.timeline.protection.ProtectedView
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionEvent
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionState
 import io.element.android.libraries.architecture.Presenter
@@ -78,6 +79,7 @@ fun TimelineItemEventContentView(
     eventSink: (TimelineEvent.TimelineItemEvent) -> Unit,
     modifier: Modifier = Modifier,
     onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit = {},
+    onGalleryItemLongClick: ((Int) -> Unit)? = null,
 ) {
     val hideMediaContent = remember(eventId, timelineProtectionState.protectionState) {
         timelineProtectionState.hideMediaContent(eventId)
@@ -189,12 +191,19 @@ fun TimelineItemEventContentView(
                         contentValidationState = contentValidationState,
                     )
                 }
-                is TimelineItemGalleryContent -> TimelineItemGalleryView(
-                    eventId = eventId,
-                    content = content,
-                    onGalleryItemClick = { index -> onGalleryItemClick(index) },
-                    onLongClick = onLongClick,
-                )
+                is TimelineItemGalleryContent -> ProtectedView(
+                    // An album of separate photos is hidden like the photos would be.
+                    hideContent = hideMediaContent && content.albumEvents.isNotEmpty(),
+                    onShowClick = onShowContentClick,
+                ) {
+                    TimelineItemGalleryView(
+                        eventId = eventId,
+                        content = content,
+                        onGalleryItemClick = { index -> onGalleryItemClick(index) },
+                        onLongClick = onLongClick,
+                        onItemLongClick = onGalleryItemLongClick,
+                    )
+                }
                 is TimelineItemAttachmentsContent -> TimelineItemAttachmentsListView(
                     eventId = eventId,
                     content = content,

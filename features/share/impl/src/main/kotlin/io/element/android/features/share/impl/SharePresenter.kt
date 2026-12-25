@@ -36,11 +36,16 @@ import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.core.mimetype.MimeTypes.isMimeTypeImage
 import io.element.android.libraries.core.mimetype.MimeTypes.isMimeTypeVideo
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
+import io.element.android.libraries.featureflag.api.FeatureFlagService
+import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.mediaupload.api.MediaOptimizationConfigProvider
+import io.element.android.libraries.mediaupload.api.MediaSender
 import io.element.android.libraries.mediaupload.api.MediaSenderRoomFactory
+import io.element.android.libraries.mediaupload.api.MediaUploadInfo
+import io.element.android.libraries.mediaupload.api.allFiles
 import io.element.android.libraries.mediaviewer.api.local.LocalMediaFactory
 import io.element.android.libraries.preferences.api.store.SessionPreferencesStore
 import io.element.android.libraries.preferences.api.store.VideoCompressionPreset
@@ -68,6 +73,7 @@ class SharePresenter(
     private val sessionPreferencesStore: SessionPreferencesStore,
     private val biometricAuthenticatorManager: BiometricAuthenticatorManager,
     private val chatLockUnlockTracker: ChatLockUnlockTracker,
+    private val featureFlagService: FeatureFlagService,
 ) : Presenter<ShareState> {
     @AssistedFactory
     fun interface Factory {
@@ -295,6 +301,28 @@ class SharePresenter(
         }
     }
 
+    /** Prepares every file as an ordinary send would, then sends them as one gallery message with one caption. */
+    private suspend fun sendAlbum(mediaSender: MediaSender, files: List<UriToShare>, caption: String?): Boolean {
+        val config = mediaOptimizationConfigProvider.get()
+        val prepared = mutableListOf<MediaUploadInfo>()
+        try {
+            for (file in files) {
+                val info = mediaSender.preProcessMedia(uri = file.uri, mimeType = file.mimeType, mediaOptimizationConfig = config)
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrElse {
+                        Timber.e(it, "Failed to prepare a file of a shared album")
+                        return false
+                    }
+                prepared += info
+            }
+            val result = mediaSender.sendGallery(mediaUploadInfos = prepared, caption = caption, formattedCaption = null, inReplyToEventId = null)
+            (result.exceptionOrNull() as? CancellationException)?.let { throw it }
+            return result.isSuccess
+        } finally {
+            prepared.flatMap { it.allFiles() }.forEach { it.safeDelete() }
+        }
+    }
+
     private suspend fun getJoinedRoom(roomId: RoomId): JoinedRoom? {
         return activeRoomsHolder.getActiveRoom(matrixClient.sessionId)
             ?.takeIf { it.roomId == roomId }
@@ -325,10 +353,21 @@ class SharePresenter(
                     if (filesToShare.isEmpty()) {
                         false
                     } else {
+                        // Several photos and videos shared together go out as one album, like picking them inside the chat.
+                        val asAlbum = filesToShare.size > 1 &&
+                            filesToShare.all { it.mimeType.isMimeTypeImage() || it.mimeType.isMimeTypeVideo() } &&
+                            featureFlagService.isFeatureEnabled(FeatureFlags.SendGalleryMessages)
                         roomIds
                             .map { roomId ->
                                 val room = getJoinedRoom(roomId) ?: return@map false
                                 val mediaSender = mediaSenderRoomFactory.create(room = room)
+                                if (asAlbum) {
+                                    return@map sendAlbum(mediaSender, filesToShare, shareIntentData.text).also {
+                                        if (activeRoomsHolder.getActiveRoomMatching(matrixClient.sessionId, roomId) == null) {
+                                            room.destroy()
+                                        }
+                                    }
+                                }
                                 filesToShare
                                     .map { fileToShare ->
                                         // Videos follow the user's upload settings (see askVideoQualityOrShare), unless the

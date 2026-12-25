@@ -21,6 +21,10 @@ import io.element.android.libraries.dateformatter.api.DateFormatterMode
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.features.messages.impl.timeline.model.event.StickerSound
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemStickerContent
+import io.element.android.libraries.matrix.api.media.MediaSource
+import org.json.JSONObject
 import io.element.android.libraries.matrix.api.room.RoomMember
 import io.element.android.libraries.matrix.api.room.toMatrixUser
 import io.element.android.libraries.matrix.api.timeline.item.event.CallNotifyContent
@@ -62,13 +66,34 @@ class TimelineItemContentFactory(
     private val stringProvider: StringProvider,
 ) {
     suspend fun create(eventTimelineItem: EventTimelineItem, roomMembers: List<RoomMember>): TimelineItemEventContent {
-        return create(
+        val content = create(
             itemContent = eventTimelineItem.content,
             eventId = eventTimelineItem.eventId,
             isEditable = eventTimelineItem.isEditable,
             sender = eventTimelineItem.sender,
             senderProfile = eventTimelineItem.senderProfile,
             roomMembers = roomMembers,
+        )
+        // The typed sticker content drops fields it does not know, so a sound sticker's audio is read from the raw event.
+        if (content is TimelineItemStickerContent) {
+            val sound = runCatching { stickerSoundOf(eventTimelineItem.timelineItemDebugInfoProvider().originalJson) }.getOrNull()
+            if (sound != null) return content.copy(sound = sound)
+        }
+        return content
+    }
+
+    private fun stickerSoundOf(originalJson: String?): StickerSound? {
+        if (originalJson.isNullOrEmpty() || !originalJson.contains(STICKER_SOUND_KEY)) return null
+        val sound = JSONObject(originalJson).optJSONObject("content")?.optJSONObject(STICKER_SOUND_KEY) ?: return null
+        val file = sound.optJSONObject("file")
+        val url = (file?.optString("url") ?: sound.optString("url")).orEmpty()
+        if (url.isEmpty()) return null
+        // An encrypted sound is described like an encrypted sticker image: the key and the address are in "file".
+        val source = if (file != null) MediaSource(url = url, json = JSONObject().put("file", file).toString()) else MediaSource(url = url)
+        return StickerSound(
+            source = source,
+            mimeType = sound.optString("mimetype").ifEmpty { "audio/mp4" },
+            durationMillis = sound.optLong("duration", 0L).takeIf { it > 0 },
         )
     }
 
@@ -161,3 +186,6 @@ class TimelineItemContentFactory(
         }
     }
 }
+
+/** The field of a sticker event that holds its sound (UrbanChat sound stickers). */
+internal const val STICKER_SOUND_KEY = "io.urbanchat.sound"

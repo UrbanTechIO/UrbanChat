@@ -21,6 +21,8 @@ import androidx.compose.foundation.progressSemantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -44,6 +46,7 @@ import io.element.android.libraries.designsystem.components.dialogs.ListOption
 import io.element.android.libraries.designsystem.components.dialogs.SingleSelectionDialog
 import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
+import io.element.android.libraries.urbanextras.look.NotificationPrivacy
 import io.element.android.libraries.designsystem.components.preferences.PreferencePage
 import io.element.android.libraries.designsystem.components.preferences.PreferenceSwitch
 import io.element.android.libraries.designsystem.preview.ElementPreview
@@ -216,6 +219,19 @@ private fun NotificationSettingsContentView(
                 title = stringResource(id = R.string.screen_notification_settings_invite_for_me_label),
                 isChecked = matrixSettings.inviteForMeNotificationsEnabled,
                 onCheckedChange = onInviteForMeNotificationsChange
+            )
+            // UrbanChat: with an app lock set up, notifications only count the messages unless this is on.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var showWhenLocked by remember { androidx.compose.runtime.mutableStateOf(NotificationPrivacy.showContentWhenLocked(context)) }
+            PreferenceSwitch(
+                modifier = Modifier,
+                title = "Show message content when the app is locked",
+                subtitle = "Off: a locked app only shows that new messages arrived. On: notifications show who wrote and what, even before you unlock.",
+                isChecked = showWhenLocked,
+                onCheckedChange = {
+                    showWhenLocked = it
+                    NotificationPrivacy.setShowContentWhenLocked(context, it)
+                },
             )
         }
         PreferenceCategory(title = stringResource(id = R.string.troubleshoot_notifications_entry_point_section)) {

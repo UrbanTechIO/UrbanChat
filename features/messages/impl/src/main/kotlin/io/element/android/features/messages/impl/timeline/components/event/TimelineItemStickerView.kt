@@ -113,6 +113,10 @@ fun TimelineItemStickerView(
             if (isContentBeingValidated) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             }
+
+            content.sound?.let { sound ->
+                StickerSoundButton(sound = sound, modifier = Modifier.align(Alignment.BottomEnd))
+            }
         }
     }
 }

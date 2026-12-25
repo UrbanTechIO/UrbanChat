@@ -19,17 +19,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import io.element.android.features.messages.impl.timeline.selection.MessageSelection
-import io.element.android.libraries.designsystem.theme.components.Checkbox
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import io.element.android.features.messages.impl.timeline.TimelineEvent
 import io.element.android.features.messages.impl.timeline.TimelineRoomInfo
 import io.element.android.features.messages.impl.timeline.components.event.TimelineItemEventContentView
 import io.element.android.features.messages.impl.timeline.components.layout.ContentAvoidingLayoutData
+import io.element.android.features.messages.impl.timeline.groups.actionTarget
+import io.element.android.features.messages.impl.timeline.groups.albumEvents
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.event.RtcNotificationState
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemLegacyCallInviteContent
@@ -38,7 +38,9 @@ import io.element.android.features.messages.impl.timeline.model.event.TimelineIt
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemStateContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemVoiceContent
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionState
+import io.element.android.features.messages.impl.timeline.selection.MessageSelection
 import io.element.android.libraries.designsystem.modifiers.onKeyboardContextMenuAction
+import io.element.android.libraries.designsystem.theme.components.Checkbox
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.api.user.MatrixUser
@@ -79,8 +81,14 @@ internal fun TimelineItemRow(
                 isMine = event.isMine,
                 timelineProtectionState = timelineProtectionState,
                 onContentClick = { onContentClick(event) },
-                onGalleryItemClick = { index -> onGalleryItemClick(event, index) },
-                onLongClick = { onLongClick(event) },
+                // A tile of a photo album behaves like the separate message it stands for.
+                onGalleryItemClick = { index ->
+                    val albumEvent = event.albumEvents.getOrNull(index)
+                    if (albumEvent != null) onContentClick(albumEvent) else onGalleryItemClick(event, index)
+                },
+                onGalleryItemLongClick = event.albumEvents.takeIf { it.isNotEmpty() }
+                    ?.let { albumEvents -> { index -> onLongClick(albumEvents[index]) } },
+                onLongClick = { onLongClick(event.actionTarget) },
                 onLinkClick = onLinkClick,
                 onLinkLongClick = onLinkLongClick,
                 eventSink = eventSink,
@@ -163,10 +171,10 @@ internal fun TimelineItemRow(
                                         Modifier
                                             .combinedClickable(
                                                 onClick = { onContentClick(timelineItem) },
-                                                onLongClick = { onLongClick(timelineItem) },
+                                                onLongClick = { onLongClick(timelineItem.actionTarget) },
                                                 onLongClickLabel = stringResource(CommonStrings.action_open_context_menu),
                                             )
-                                            .onKeyboardContextMenuAction { onLongClick(timelineItem) }
+                                            .onKeyboardContextMenuAction { onLongClick(timelineItem.actionTarget) }
                                     } else {
                                         Modifier
                                     }
@@ -179,7 +187,7 @@ internal fun TimelineItemRow(
                             displayThreadSummaries = displayThreadSummaries,
                             isFocused = isFocused,
                             onEventClick = { onContentClick(timelineItem) },
-                            onLongClick = { onLongClick(timelineItem) },
+                            onLongClick = { onLongClick(timelineItem.actionTarget) },
                             onLinkClick = onLinkClick,
                             onLinkLongClick = onLinkLongClick,
                             onUserDataClick = onUserDataClick,
@@ -188,7 +196,7 @@ internal fun TimelineItemRow(
                             onReactionLongClick = onReactionLongClick,
                             onMoreReactionsClick = onMoreReactionsClick,
                             onReadReceiptClick = onReadReceiptClick,
-                            onSwipeToReply = { onSwipeToReply(timelineItem) },
+                            onSwipeToReply = { onSwipeToReply(timelineItem.actionTarget) },
                             onGalleryItemClick = { index -> onGalleryItemClick(timelineItem, index) },
                             eventSink = eventSink,
                             eventContentView = { contentModifier, onContentLayoutChange ->

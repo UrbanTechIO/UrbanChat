@@ -175,10 +175,11 @@ class DefaultVoiceMessageComposerPresenter(
             // message earlier in the room) would keep the spinner forever. After a short while the message is in the
             // timeline with its own progress, so the composer is released and the upload carries on in the background.
             val released = AtomicBoolean(false)
-            val release = {
+            // The recording is deleted before the spinner stops, else the preview shows again for a moment.
+            suspend fun release() {
                 if (released.compareAndSet(false, true)) {
+                    voiceRecorder.deleteRecording()
                     isSending = false
-                    sessionCoroutineScope.deleteRecording()
                 }
             }
             sessionCoroutineScope.launch {

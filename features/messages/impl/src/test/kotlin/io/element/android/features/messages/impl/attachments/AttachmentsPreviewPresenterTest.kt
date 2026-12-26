@@ -506,7 +506,7 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
     }
 
     @Test
-    fun `present - video size estimations too large will display error`() = runTest {
+    fun `present - video over the size estimations is still allowed, it is shrunk to fit`() = runTest {
         val onDoneListenerResult = lambdaRecorder<Unit> {}
 
         val localMedia = aLocalMedia(uri = Uri.EMPTY, mediaInfo = aVideoMediaInfo())
@@ -562,7 +562,7 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
                     it.mediaOptimizationSelectorState.videoSizeEstimations.dataOrNull()?.isNotEmpty() == true
             }
 
-            assertThat(awaitItem().displayFileTooLargeError).isTrue()
+            assertThat(awaitItem().displayFileTooLargeError).isFalse()
         }
     }
 
